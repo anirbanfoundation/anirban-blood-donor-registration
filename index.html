@@ -289,19 +289,87 @@ async function submitRegistration(){
  if(fd.get('website')||!SUPABASE_URL)return id;
  const btn=donorForm.querySelector('.submit[type=submit]');btn.disabled=true;
  const g=k=>String(fd.get(k)||'').trim();
- const row={reg_id:id,full_name:g('fullName'),dob:g('dob'),gender:g('gender'),occupation:g('occupation')||null,blood_group:g('bloodGroup'),weight_kg:Number(g('weight')),
-  donated_before:g('donatedBefore')==='yes',last_donation_date:g('lastDonationDate')||null,total_donations:g('totalDonations')?Number(g('totalDonations')):null,
-  phone_primary:g('phonePrimary'),phone_alt:g('phoneAlt')||null,district:g('district'),upazila:g('upazila'),union_area:g('unionArea'),
-  health_issues:[...donorForm.querySelectorAll('input[name=healthIssue]:checked')].map(x=>x.value),availability:g('availability'),visibility:g('visibility'),
-  phone_share_consent:!!fd.get('phoneShareConsent'),data_consent:!!fd.get('dataConsent'),lang:currentLang};
- try{
-  const r=await fetch(SUPABASE_URL+'/rest/v1/donors',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY,Prefer:'return=minimal'},body:JSON.stringify(row)});
-  if(r.ok)return id;
-  alert(r.status===409?(en?'This mobile number is already registered.':'এই মোবাইল নম্বরে আগেই নিবন্ধন করা হয়েছে।'):(en?'Could not submit. Please try again.':'জমা দেওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'));
- }catch(err){alert(en?'Network error. Check your connection and try again.':'ইন্টারনেট সংযোগে সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।');}
- finally{btn.disabled=false;}
- return null;
+ 
+const row = {
+  reg_id: id,
+  full_name: g('fullName'),
+  dob: g('dob'),
+  gender: g('gender'),
+  occupation: g('occupation') || null,
+  blood_group: g('bloodGroup'),
+  weight_kg: Number(g('weight')),
+
+  donated_before: g('donatedBefore') === 'yes',
+  last_donation_date: g('lastDonationDate') || null,
+  total_donations: g('totalDonations')
+    ? Number(g('totalDonations'))
+    : null,
+
+  phone: g('phonePrimary'),
+  phone_alt: g('phoneAlt') || null,
+
+  district: g('district'),
+  upazila: g('upazila'),
+  union_area: g('unionArea'),
+
+  health_issues: [
+    ...donorForm.querySelectorAll(
+      'input[name=healthIssue]:checked'
+    )
+  ].map(x => x.value),
+
+  availability: g('availability'),
+  available_to_donate: true,
+  visibility: g('visibility'),
+
+  public_contact_consent: !!fd.get('phoneShareConsent'),
+  consent: !!fd.get('dataConsent'),
+
+  status: 'pending',
+  lang: currentLang
+};
+
+try {
+  const r = await fetch(
+    SUPABASE_URL + '/rest/v1/donors',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
+        Prefer: 'return=minimal'
+      },
+      body: JSON.stringify(row)
+    }
+  );
+
+  if (r.ok) return id;
+
+  alert(
+    r.status === 409
+      ? (en
+          ? 'This mobile number is already registered.'
+          : 'এই মোবাইল নম্বরে আগেই নিবন্ধন করা হয়েছে।')
+      : (en
+          ? 'Could not submit. Please try again.'
+          : 'জমা দেওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।')
+  );
+
+} catch (err) {
+  alert(
+    en
+      ? 'Network error. Check your connection and try again.'
+      : 'ইন্টারনেট সংযোগে সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।'
+  );
+
+} finally {
+  btn.disabled = false;
 }
+
+return null;
+}
+
 donorForm.addEventListener('submit',async e=>{
  e.preventDefault();if(!validateForm())return;
  const id=await submitRegistration();if(!id)return;
