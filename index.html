@@ -286,96 +286,68 @@ if(SUPABASE_URL){['previewNote','demoNote'].forEach(i=>{const el=document.getEle
 async function submitRegistration(){
  const fd=new FormData(donorForm),en=currentLang==='en';
  const id='ABN-'+new Date().getFullYear()+'-'+Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>(b%36).toString(36)).join('').toUpperCase();
- if(fd.get('website')||!SUPABASE_URL)return id;
+ // Preview mode is explicitly local-only. Never imply that a database insert occurred.
+ if(fd.get('website'))return null;
+ if(!SUPABASE_URL){
+   window.registrationPreviewOnly=true;
+   return id;
+ }
+ if(!SUPABASE_ANON_KEY){
+   alert(en?'Database configuration is incomplete. Please contact the administrator.':'ডেটাবেজ সংযোগের কনফিগারেশন অসম্পূর্ণ। অনুগ্রহ করে অ্যাডমিনের সঙ্গে যোগাযোগ করুন।');
+   return null;
+ }
+ window.registrationPreviewOnly=false;
  const btn=donorForm.querySelector('.submit[type=submit]');btn.disabled=true;
  const g=k=>String(fd.get(k)||'').trim();
- 
-const row = {
-  reg_id: id,
-  full_name: g('fullName'),
-  dob: g('dob'),
-  gender: g('gender'),
-  occupation: g('occupation') || null,
-  blood_group: g('bloodGroup'),
-  weight_kg: Number(g('weight')),
-
-  donated_before: g('donatedBefore') === 'yes',
-  last_donation_date: g('lastDonationDate') || null,
-  total_donations: g('totalDonations')
-    ? Number(g('totalDonations'))
-    : null,
-
-  phone: g('phonePrimary'),
-  phone_alt: g('phoneAlt') || null,
-
-  district: g('district'),
-  upazila: g('upazila'),
-  union_area: g('unionArea'),
-
-  health_issues: [
-    ...donorForm.querySelectorAll(
-      'input[name=healthIssue]:checked'
-    )
-  ].map(x => x.value),
-
-  availability: g('availability'),
-  available_to_donate: true,
-  visibility: g('visibility'),
-
-  public_contact_consent: !!fd.get('phoneShareConsent'),
-  consent: !!fd.get('dataConsent'),
-
-  status: 'pending',
-  lang: currentLang
-};
-
-try {
-  const r = await fetch(
-    SUPABASE_URL + '/rest/v1/donors',
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
-        Prefer: 'return=minimal'
-      },
-      body: JSON.stringify(row)
-    }
-  );
-
-  if (r.ok) return id;
-
-  alert(
-    r.status === 409
-      ? (en
-          ? 'This mobile number is already registered.'
-          : 'এই মোবাইল নম্বরে আগেই নিবন্ধন করা হয়েছে।')
-      : (en
-          ? 'Could not submit. Please try again.'
-          : 'জমা দেওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।')
-  );
-
-} catch (err) {
-  alert(
-    en
-      ? 'Network error. Check your connection and try again.'
-      : 'ইন্টারনেট সংযোগে সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।'
-  );
-
-} finally {
-  btn.disabled = false;
+ const row={
+  reg_id:id,
+  full_name:g('fullName'),
+  dob:g('dob')||null,
+  gender:g('gender')||null,
+  occupation:g('occupation')||null,
+  blood_group:g('bloodGroup'),
+  weight_kg:g('weight')?Number(g('weight')):null,
+  donated_before:g('donatedBefore')==='yes',
+  last_donation_date:g('lastDonationDate')||null,
+  total_donations:g('totalDonations')?Number(g('totalDonations')):null,
+  phone:g('phonePrimary'),
+  phone_alt:g('phoneAlt')||null,
+  district:g('district'),
+  upazila:g('upazila'),
+  union_area:g('unionArea')||null,
+  health_issues:[...donorForm.querySelectorAll('input[name=healthIssue]:checked')].map(x=>x.value),
+  availability:g('availability')||null,
+  visibility:g('visibility'),
+  public_contact_consent:fd.get('phoneShareConsent')==='on',
+  consent:fd.get('dataConsent')==='on',
+  status:'pending',
+  publication_status:'hidden',
+  available_to_donate:true,
+  network_status:'active',
+  location_type:'upazila',
+  lang:currentLang
+ };
+ try{
+  const r=await fetch(SUPABASE_URL+'/rest/v1/donors',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY,Prefer:'return=minimal'},body:JSON.stringify(row)});
+  if(r.ok)return id;
+  let serverMessage='';
+  try{const body=await r.json();serverMessage=body.message||body.details||body.hint||'';}catch(e){}
+  console.error('Donor registration rejected:',r.status,serverMessage);
+  alert(en?'Registration could not be saved (HTTP '+r.status+'). Please contact the administrator.':'নিবন্ধন সংরক্ষণ করা যায়নি (HTTP '+r.status+')। অনুগ্রহ করে অ্যাডমিনের সঙ্গে যোগাযোগ করুন।');
+ }catch(err){console.error('Donor registration network error:',err);alert(en?'Network error. Check your connection and try again.':'ইন্টারনেট সংযোগে সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।');}
+ finally{btn.disabled=false;}
+ return null;
 }
-
-return null;
-}
-
 donorForm.addEventListener('submit',async e=>{
  e.preventDefault();if(!validateForm())return;
  const id=await submitRegistration();if(!id)return;
- document.getElementById('registrationId').textContent=id;
+ document.getElementById('registrationId').textContent=window.registrationPreviewOnly?'PREVIEW — NOT SAVED':id;
  const visibility=donorForm.querySelector('input[name="visibility"]:checked').value;
- document.getElementById('successSummary').textContent=visibility==='public'?'আপনার প্রোফাইল Public হিসেবে পছন্দ করা হয়েছে। অনুমোদনের পর রক্তের গ্রুপ ও এলাকা সার্চে দেখা যেতে পারে। ফোন নম্বর সাধারণ দর্শকদের কাছে প্রকাশ হবে না।':'আপনার প্রোফাইল Private হিসেবে পছন্দ করা হয়েছে। এটি পাবলিক সার্চে দেখানো হবে না।';
+ const summary=visibility==='public'?'আপনার প্রোফাইল Public হিসেবে পছন্দ করা হয়েছে। অনুমোদনের পর রক্তের গ্রুপ ও এলাকা সার্চে দেখা যেতে পারে। ফোন নম্বর সাধারণ দর্শকদের কাছে প্রকাশ হবে না।':'আপনার প্রোফাইল Private হিসেবে পছন্দ করা হয়েছে। এটি পাবলিক সার্চে দেখানো হবে না।';
+ document.getElementById('successSummary').textContent=window.registrationPreviewOnly?'প্রিভিউ সফল: ফর্মের তথ্য যাচাই হয়েছে, কিন্তু কোনো তথ্য ডেটাবেজে সংরক্ষণ করা হয়নি। বাস্তব নিবন্ধনের জন্য Supabase config.js যুক্ত করতে হবে.':summary;
+ document.querySelector('#successPanel h2').textContent=window.registrationPreviewOnly?'প্রিভিউ যাচাই সম্পন্ন — নিবন্ধন সংরক্ষিত নয়':'নিবন্ধন জমা হয়েছে';
+ const demo=document.getElementById('demoNote');
+ if(demo)demo.style.display=window.registrationPreviewOnly?'block':'none';
  document.getElementById('formPanel').style.display='none';document.getElementById('successPanel').style.display='block';translateInterface(currentLang);window.scrollTo({top:0,behavior:'smooth'});
 });
 document.getElementById('again').addEventListener('click',()=>{
@@ -422,8 +394,8 @@ const translations = {
 '➤ নিবন্ধন সম্পন্ন করুন':'➤ Complete Registration','পরিচালনায়:':'Managed by:','অনির্বাণ ফাউন্ডেশন':'ANIRBAN FOUNDATION',
 '• আপনার তথ্য গোপনীয়ভাবে ব্যবস্থাপনার জন্য সংরক্ষিত থাকবে।':'• Your information will be handled confidentially.',
 'প্রিভিউ মোড — এই ফর্ম এখনো কোনো সার্ভার বা ডেটাবেজে তথ্য পাঠায় না।':'Preview mode — This form does not send information to any server or database yet.',
-'নিবন্ধন জমা হয়েছে':'Registration submitted','আপনার নিবন্ধন নম্বর (সংরক্ষণ করুন):':'Your registration ID (please save it):',
-'আপনার তথ্য ফর্মে যাচাই করা হয়েছে।':'Your information has been validated in the form.',
+'প্রিভিউ যাচাই সম্পন্ন — নিবন্ধন সংরক্ষিত নয়':'Preview validation complete — registration not saved','নিবন্ধন জমা হয়েছে':'Registration submitted','আপনার নিবন্ধন নম্বর (সংরক্ষণ করুন):':'Your registration ID (please save it):',
+'প্রিভিউ সফল: ফর্মের তথ্য যাচাই হয়েছে, কিন্তু কোনো তথ্য ডেটাবেজে সংরক্ষণ করা হয়নি। বাস্তব নিবন্ধনের জন্য Supabase config.js যুক্ত করতে হবে.':'Preview successful: the form was validated, but no data was saved to the database. Add the Supabase config.js file to enable live registration.','আপনার তথ্য ফর্মে যাচাই করা হয়েছে।':'Your information has been validated in the form.',
 'গুরুত্বপূর্ণ: এটি এখনো প্রিভিউ মোড। আপনার তথ্য কোনো সার্ভার বা ডেটাবেজে পাঠানো/সংরক্ষণ করা হয়নি। বাস্তব নিবন্ধন চালু হবে Supabase সংযুক্তির পর।':'Important: This is still preview mode. Your information has not been sent to or stored on any server or database. Live registration will begin after Supabase integration.',
 'ফর্মে ফিরে যান':'Return to Form',
 'বাংলাদেশের ৬৪টি জেলার তালিকা প্রস্তুত':'All 64 Bangladesh districts are ready','জেলার তালিকা লোড হয়নি — ইন্টারনেট সংযোগ পরীক্ষা করুন':'District list could not load — check your internet connection',
