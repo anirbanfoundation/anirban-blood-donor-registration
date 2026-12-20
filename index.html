@@ -329,12 +329,32 @@ async function submitRegistration(){
  };
  try{
   const r=await fetch(SUPABASE_URL+'/rest/v1/donors',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY,Prefer:'return=minimal'},body:JSON.stringify(row)});
-  if(r.ok)return id;
-  let serverMessage='';
-  try{const body=await r.json();serverMessage=body.message||body.details||body.hint||'';}catch(e){}
-  console.error('Donor registration rejected:',r.status,serverMessage);
-  alert(en?'Registration could not be saved (HTTP '+r.status+'). Please contact the administrator.':'নিবন্ধন সংরক্ষণ করা যায়নি (HTTP '+r.status+')। অনুগ্রহ করে অ্যাডমিনের সঙ্গে যোগাযোগ করুন।');
- }catch(err){console.error('Donor registration network error:',err);alert(en?'Network error. Check your connection and try again.':'ইন্টারনেট সংযোগে সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।');}
+  if(r.ok){
+   console.log('Donor registration saved successfully:',id);
+   return id;
+  }
+
+  // Read the Supabase error response once and expose its diagnostic code.
+  const errorBody=await r.json().catch(()=>({}));
+  const errorCode=errorBody.code||'N/A';
+  const errorMessage=errorBody.message||'Unknown database error';
+
+  console.error('SUPABASE REGISTRATION ERROR',{
+   http_status:r.status,
+   code:errorCode,
+   message:errorMessage,
+   details:errorBody.details||null,
+   hint:errorBody.hint||null
+  });
+
+  alert(en
+   ? 'Registration could not be saved.\nHTTP: '+r.status+'\nCode: '+errorCode+'\nMessage: '+errorMessage
+   : 'নিবন্ধন সংরক্ষণ করা যায়নি।\nHTTP: '+r.status+'\nCode: '+errorCode+'\nকারণ: '+errorMessage
+  );
+ }catch(err){
+  console.error('Donor registration network error:',err);
+  alert(en?'Network error. Check your connection and try again.':'ইন্টারনেট সংযোগে সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।');
+ }
  finally{btn.disabled=false;}
  return null;
 }
